@@ -17,3 +17,6 @@
 // --- Fingerprint Scanner Settings ---
 #define FINGERPRINT_RX_PIN 16
 #define FINGERPRINT_TX_PIN 17
+
+// --- Enrollment Settings ---
+#define ENROLL_PIN 14

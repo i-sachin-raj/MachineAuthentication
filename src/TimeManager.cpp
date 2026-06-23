@@ -28,7 +28,7 @@ String RTCManager::getTimeString() {
     char buffer[12];
     
     // %02d means "print a 2 digit number, and add a leading zero if needed" (e.g., 9 becomes 09)
-    snprintf(buffer, sizeof(buffer), "%02d:%02d:%02d", now.hour()%12, now.minute(),now.second());
+    snprintf(buffer, sizeof(buffer), "%02d:%02d:%02d", now.hour(), now.minute(),now.second());
     
     return String(buffer);
 }

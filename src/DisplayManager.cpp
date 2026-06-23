@@ -29,12 +29,12 @@ bool DisplayManager::healthCheck() {
 void DisplayManager::showBootScreen() {
     display.clearDisplay();
     
-    display.setTextSize(1);
-    display.setCursor(10, 20);
+    display.setTextSize(2);
+    display.setCursor(5, 20);
     display.println("Makerspace");
     
-    display.setCursor(10, 40);
-    display.println("System Booting...");
+    // display.setCursor(10, 40);
+    // display.println("System Booting...");
     
     display.display(); // Push to physical screen
 }
@@ -45,6 +45,18 @@ void DisplayManager::showMessage(String msg) {
     display.setTextSize(1);
     display.setCursor(0, 0);
     display.println(msg);
+    
+    display.display(); // Push to physical screen
+}
+void DisplayManager::showError(String err){
+    display.clearDisplay();
+    display.setTextSize(1);
+    display.setCursor(0, 0);
+    display.println("ERROR!!");
+
+    display.setTextSize(1);
+    display.setCursor(10, 20);
+    display.println(err);
     
     display.display(); // Push to physical screen
 }

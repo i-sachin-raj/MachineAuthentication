@@ -87,3 +87,45 @@ bool StorageManager::getTemplateByID(String id, uint8_t* buffer) {
     // 4. Confirm we got the whole file safely
     return (bytesRead == 512);
 }
+
+
+void StorageManager::beginAdminSearch() {
+    if (_searchDir) _searchDir.close();
+    _searchDir = SD.open("/prints/admins");
+}
+
+void StorageManager::beginUserSearch() {
+    if (_searchDir) _searchDir.close();
+    _searchDir = SD.open("/prints/users");
+}
+
+// Reads the counter, increments it, and returns the ID
+int StorageManager::getNextAvailableUserID() {
+    int nextID = 1; // Default if file doesn't exist
+    File file = SD.open("/prints/users/counter.txt", FILE_READ);
+    if (file) {
+        nextID = file.parseInt();
+        file.close();
+    }
+    
+    // Save the next number for future use
+    SD.remove("/prints/users/counter.txt");
+    file = SD.open("/prints/users/counter.txt", FILE_WRITE);
+    if (file) {
+        file.println(nextID + 1);
+        file.close();
+    }
+    return nextID;
+}
+
+// Saves the 512 bytes to the users folder
+bool StorageManager::saveNewTemplate(int userID, uint8_t* buffer) {
+    char filepath[64];
+    sprintf(filepath, "/prints/users/user%03d.dat", userID);
+    File file = SD.open(filepath, FILE_WRITE);
+    if (!file) return false;
+    
+    file.write(buffer, 512);
+    file.close();
+    return true;
+}

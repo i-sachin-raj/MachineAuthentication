@@ -14,5 +14,6 @@ public:
     
     // custom screens
     void showBootScreen();
+    void showError(String err);
     void showMessage(String msg);
 };

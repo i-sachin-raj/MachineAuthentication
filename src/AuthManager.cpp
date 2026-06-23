@@ -79,3 +79,53 @@ bool AuthManager::testTemplate(uint8_t* templateData) {
     // createModel combines Buffer 1 and Buffer 2. If OK, they match!
     return (_finger.createModel() == FINGERPRINT_OK);
 }
+
+// Captures an image and places it in either Slot 1 or Slot 2
+bool AuthManager::captureEnrollImage(int imageSlot) {
+    if (_finger.getImage() != FINGERPRINT_OK) return false;
+    if (_finger.image2Tz(imageSlot) != FINGERPRINT_OK) return false;
+    return true;
+}
+
+// Combines Slot 1 and Slot 2 into a single verified template
+bool AuthManager::createEnrollModel() {
+    return (_finger.createModel() == FINGERPRINT_OK);
+}
+
+// Pulls the verified template from the sensor into an array
+bool AuthManager::downloadTemplateToBuffer(uint8_t* buffer) {
+    if (_finger.getModel() != FINGERPRINT_OK) return false;
+
+    int packetsReceived = 0;
+    unsigned long start = millis();
+    int bufferIndex = 0;
+    
+    while (packetsReceived < 4 && (millis() - start < 5000)) {
+        if (_serial.available()) {
+            if (_serial.read() == 0xEF) { 
+                unsigned long t = millis();
+                while(!_serial.available() && (millis() - t < 100));
+                
+                if (_serial.read() == 0x01) {
+                    // Skip 7 routing bytes
+                    for (int i = 0; i < 7; i++) {
+                        t = millis(); while(!_serial.available() && (millis() - t < 100));
+                        _serial.read();
+                    }
+                    // Read exactly 128 bytes into our array
+                    for (int i = 0; i < 128; i++) {
+                        t = millis(); while(!_serial.available() && (millis() - t < 100));
+                        buffer[bufferIndex++] = _serial.read();
+                    }
+                    // Skip 2 checksum bytes
+                    for (int i = 0; i < 2; i++) {
+                        t = millis(); while(!_serial.available() && (millis() - t < 100));
+                        _serial.read();
+                    }
+                    packetsReceived++;
+                }
+            }
+        }
+    }
+    return (packetsReceived == 4);
+}

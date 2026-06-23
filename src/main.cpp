@@ -31,21 +31,22 @@ void setup() {
     
     // Using the showBootScreen() function from our blueprint
     myDisplay.showBootScreen();
+    delay(100);
 
     // 2. Boot all other hardware modules
     if (!myTime.init()) { 
-        myDisplay.showMessage("ERROR:\nRTC Clock Fault"); 
+        myDisplay.showError("RTC Clock Fault"); 
         while(1) { delay(100); } 
     }
     
     if (!myStorage.init()) { 
-        myDisplay.showMessage("ERROR:\nSD Card Fault"); 
+        myDisplay.showError("SD Card Fault"); 
         while(1) { delay(100); } 
     }
     
     // AuthManager uses begin() based on the exact snippet we extracted earlier
     if (!myFinger.init()) { 
-        myDisplay.showMessage("ERROR:\nFingerprint Fault"); 
+        myDisplay.showError("Fingerprint Fault"); 
         while(1) { delay(100); } 
     }
 
@@ -55,12 +56,14 @@ void setup() {
     // Using the showMessage() function from our blueprint
     myDisplay.showMessage("System Ready.\nAwaiting Scan...");
     delay(1500);
+    pinMode(ENROLL_PIN, INPUT);
 }
 
 // Pass in the alphanumeric ID (e.g., "202tt10993")
 String verifySpecificUser(String targetID);
 
 String verifyFromSDDatabase();
+void runEnrollmentFlow();
 
 
 void loop() {
@@ -69,10 +72,15 @@ void loop() {
     
     // 1. Dynamic Display based on the machine's current state
     if (!myMachine.isOn()) {
-        myDisplay.showMessage("IDLE\n" + currentTime + "\nScan to Start");
+        myDisplay.showMessage("IDLE\n" + currentTime + "\nScan to Start the    Machine");
     } else {
         // Remind them who is logged in and how to turn it off
-        myDisplay.showMessage("RUNNING\nUser: " + activeUser + "\nScan to Stop");
+        myDisplay.showMessage("RUNNING\nUser: " + activeUser + "\nScan to Stop the     Machine\n  \nScan to Switch the   Machine");
+    }
+
+    if (digitalRead(ENROLL_PIN) == HIGH) {
+        runEnrollmentFlow();
+        return; // Skip normal machine logic while enrolling
     }
 
     // 2. Scan for a fingerprint 
@@ -167,11 +175,11 @@ String verifyFromSDDatabase() {
         return ""; // No finger detected
     }
 
-    myDisplay.showMessage("Live Image OK.\nChecking SD...");
+    myDisplay.showMessage("Live Image OK.\nChecking ...");
     Serial.println("Live image captured. Cross-referencing with SD Card...");
 
     // 2. Prepare to search the SD card
-    myStorage.beginTemplateSearch();
+    myStorage.beginUserSearch();
     uint8_t templateData[512];
     String filename;
 
@@ -180,9 +188,96 @@ String verifyFromSDDatabase() {
         Serial.printf("Testing against: %s\n", filename.c_str());
         
         if (myFinger.testTemplate(templateData)) {
-            return filename; // MATCH FOUND!
+            filename.replace(".dat"," "); // MATCH FOUND!
+            return filename;
+        }
+    }
+    
+    myStorage.beginAdminSearch();
+    while (myStorage.getNextTemplate(templateData, filename)) {
+        Serial.printf("Testing against: %s\n", filename.c_str());
+        
+        if (myFinger.testTemplate(templateData)) {
+            filename.replace(".dat"," "); // MATCH FOUND!
+            return filename;
         }
     }
     
     return "DENIED"; // No match found in the entire folder
+}
+
+
+void runEnrollmentFlow() {
+    myDisplay.showMessage("ENROLL MODE\nAdmin Scan...");
+    Serial.println("Waiting for Admin...");
+    
+    unsigned long start = millis();
+    bool adminVerified = false;
+
+    // 1. Wait 20 seconds for an Admin 
+    while (millis() - start < 20000) {
+        if (digitalRead(ENROLL_PIN) == LOW) return; // Abort if pin goes low
+        
+        if (myFinger.captureLiveImage()) {
+            myStorage.beginAdminSearch();
+            uint8_t temp[512]; 
+            String fname;
+            
+            while(myStorage.getNextTemplate(temp, fname)) {
+                if(myFinger.testTemplate(temp)) {
+                    adminVerified = true; 
+                    break;
+                }
+            }
+            if (adminVerified) {break;}
+            else {
+                myDisplay.showMessage("DENIED\nNot Admin");
+                delay(1000);
+                myDisplay.showMessage("ENROLL MODE\nAdmin Scan...");
+            }
+        }
+    }
+
+    if (!adminVerified) {
+        myDisplay.showMessage("TIMEOUT\nNo Admin Found");
+        delay(2000);
+        return;
+    }
+
+    // 2. Admin Verified -> Start Enrollment
+    myDisplay.showMessage("ADMIN OK\nPlace New Finger");
+    delay(2000);
+    while (digitalRead(ENROLL_PIN) == HIGH) { 
+        if (myFinger.captureEnrollImage(1)) {
+            myDisplay.showMessage("Image 1 OK\nLift Finger");
+            delay(2000); // Wait for them to lift
+            
+            myDisplay.showMessage("Place Same\nFinger Again");
+            // Wait until they place it again
+            while(!myFinger.captureEnrollImage(2)) { 
+                if (digitalRead(ENROLL_PIN) == LOW) return; // Abort check
+                delay(100); 
+            }
+
+            myDisplay.showMessage("Processing...");
+            
+            // 3. Combine and Save
+            if (myFinger.createEnrollModel()) {
+                uint8_t newTemplate[512];
+                if (myFinger.downloadTemplateToBuffer(newTemplate)) {
+                    int newID = myStorage.getNextAvailableUserID();
+                    if (myStorage.saveNewTemplate(newID, newTemplate)) {
+                        myDisplay.showMessage("SUCCESS!\nUser ID: " + String(newID));
+                        myStorage.writeLog("System Enrolled New User: " + String(newID));
+                        delay(3000);
+                        return; // Done! Wait for admin to release pin.
+                    }
+                }
+            }
+            
+            myDisplay.showMessage("FAILED\nPrints don't match");
+            delay(3000);
+            return; // Force them to restart if they mess up
+        }
+    }
 }

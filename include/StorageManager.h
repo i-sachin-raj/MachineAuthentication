@@ -18,4 +18,9 @@ public:
     bool getNextTemplate(uint8_t* buffer, String& outFilename);
 
     bool getTemplateByID(String id, uint8_t* buffer);
+
+    void beginAdminSearch();
+    void beginUserSearch();
+    int getNextAvailableUserID();
+    bool saveNewTemplate(int userID, uint8_t* buffer);
 };

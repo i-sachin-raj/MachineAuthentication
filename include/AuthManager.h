@@ -21,4 +21,9 @@ public:
     // New SD-Verification methods
     bool captureLiveImage(); 
     bool testTemplate(uint8_t* templateData);
+    // New Enrollment Functions
+    bool captureEnrollImage(int imageSlot); 
+    bool createEnrollModel();
+    bool downloadTemplateToBuffer(uint8_t* buffer);
 };
+
